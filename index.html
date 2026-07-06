@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Haier AC Remote</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #1c1c1e; color: #ffffff; text-align: center; margin: 0; padding: 20px; }
+    .card { background: #2c2c2e; border-radius: 24px; padding: 30px 20px; max-width: 320px; margin: 30px auto; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
+    h1 { font-size: 20px; color: #0a84ff; margin: 0 0 5px 0; letter-spacing: 0.5px; }
+    .status { font-size: 13px; color: #aeaeae; margin-bottom: 30px; }
+    .temp-val { font-size: 80px; font-weight: 200; color: #ff9500; margin: 15px 0; font-variant-numeric: tabular-nums; }
+    input[type=range] { -webkit-appearance: none; width: 100%; margin: 25px 0; background: transparent; }
+    input[type=range]:focus { outline: none; }
+    input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; background: #48484a; border-radius: 3px; }
+    input[type=range]::-webkit-slider-thumb { height: 26px; width: 26px; border-radius: 50%; background: #0a84ff; -webkit-appearance: none; margin-top: -10px; box-shadow: 0 2px 6px rgba(0,0,0,0.4); }
+    .btn { width: 100%; border: none; padding: 16px; font-size: 16px; font-weight: 600; border-radius: 14px; margin: 8px 0; cursor: pointer; color: #fff; transition: 0.1s; }
+    .btn-on { background: #34c759; box-shadow: 0 4px 12px rgba(52,199,89,0.2); }
+    .btn-off { background: #ff3b30; box-shadow: 0 4px 12px rgba(255,59,48,0.2); }
+    .btn:active { transform: scale(0.98); opacity: 0.9; }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>КЛИМАТ-КОНТРОЛЬ</h1>
+    <div id="statusLabel" class="status">Подключение к системе...</div>
+    
+    <div class="temp-val"><span id="tempTxt">22</span>°C</div>
+    <input type="range" id="tempSlider" min="16" max="30" value="22" oninput="document.getElementById('tempTxt').innerText=this.value">
+    
+    <button class="btn btn-on" onclick="sendCommand(1)">ВКЛЮЧИТЬ / ОБНОВИТЬ</button>
+    <button class="btn btn-off" onclick="sendCommand(0)">ВЫКЛЮЧИТЬ</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand(); // Разворачиваем приложение на весь экран телефона
+
+    // !!! ВСТАВЬ СЮДА ТОТ ЖЕ ТОПИК, ЧТО И В КОДЕ ДЛЯ ESP8266 !!!
+    const mqttTopic = "vozduhanchik_ebaniy69/cmd"; 
+
+    // Подключаемся к облаку через защищенные веб-сокеты (WSS)
+    const client = new Paho.MQTT.Client("broker.hivemq.com", Number(8884), "tg_client_" + Math.random().toString(16).substr(2, 8));
+
+    client.onConnectionLost = function() {
+      document.getElementById("statusLabel").innerText = "Связь потеряна. Переподключение...";
+      document.getElementById("statusLabel").style.color = "#ff3b30";
+      setTimeout(connectMQTT, 2000);
+    };
+
+    function connectMQTT() {
+      client.connect({
+        onSuccess: function() {
+          document.getElementById("statusLabel").innerText = "Готов к работе";
+          document.getElementById("statusLabel").style.color = "#34c759";
+        },
+        onFailure: function() {
+          setTimeout(connectMQTT, 2000);
+        },
+        useSSL: true
+      });
+    }
+
+    connectMQTT();
+
+    function sendCommand(power) {
+      const temp = document.getElementById("tempSlider").value;
+      const payload = power + ":" + temp; // Собираем строку типа "1:22"
+      
+      if (client.isConnected()) {
+        const message = new Paho.MQTT.Message(payload);
+        message.destinationName = mqttTopic;
+        client.send(message);
+        
+        // Фирменная телеграмовская вибрация смартфона при нажатии!
+        if (tg.HapticFeedback) {
+          tg.HapticFeedback.impactOccurred("medium");
+        }
+      } else {
+        alert("Ошибка: нет связи с облаком!");
+      }
+    }
+  </script>
+</body>
+</html>
